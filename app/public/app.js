@@ -1,9 +1,9 @@
 import { Ribbon, Edge } from '/ribbon.js';
 import { Silk } from '/silk.js';
 const $ = i => document.getElementById(i);
-const LANGS = { en:'English', fr:'Français', pt:'Português', es:'Español', vi:'Tiếng Việt', id:'Bahasa Indonesia', zh:'简体中文', ko:'한국어', hi:'हिन्दी', ar:'العربية', yo:'Yorùbá', ha:'Hausa' };
-const ENGLISH = { fr:'French', pt:'Portuguese', es:'Spanish', vi:'Vietnamese', id:'Indonesian', zh:'Chinese', ko:'Korean', hi:'Hindi', ar:'Arabic', yo:'Yoruba', ha:'Hausa' };
-const DARK_TEXT = ['vi', 'id', 'ko', 'hi', 'yo'];
+import { LANGS, ENGLISH, SPOKEN, dir, tag, fromPhone } from '/langs.js';
+// Languages whose colour is light, so the words on it are dark.
+const DARK_TEXT = ['vi', 'id', 'ko', 'hi', 'yo', 'de', 'ru', 'uk', 'nl', 'bn', 'te', 'mr', 'pa', 'ja', 'ms', 'tl', 'sw', 'ig', 'uz'];
 const show = id => { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; window.scrollTo(0, 0); };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const el = (cls, text) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text; return p; };
@@ -19,6 +19,17 @@ const seat = box => (bar, bands) => {
 };
 // The moment a language opens. It lasts under three seconds and never blocks a tap.
 let floodT; function flood(lang, who) { if (calm.matches) return; if (silk) return silk.flood('l-' + lang, `${who} opened ${ENGLISH[lang]} for everyone`); const f = $('flood'); f.hidden = true; void f.offsetWidth; f.className = 'l-' + lang; f.querySelector('p').textContent = `${who} opened ${ENGLISH[lang]} for everyone`; f.hidden = false; clearTimeout(floodT); floodT = setTimeout(() => { f.hidden = true; }, 3100); }
+
+/* The list of languages, for reading and for speaking */
+const bare = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const sift = () => { const q = bare($('find').value.trim()); let n = 0; for (const b of $('langs').children) { b.hidden = !!q && !b.dataset.q.includes(q); if (!b.hidden) n++; } $('none').hidden = n > 0; };
+function rows(list, now, onPick) {
+  $('langs').replaceChildren(...list.map(([k, cls, info]) => { const b = document.createElement('button'), n = document.createElement('b'), e = document.createElement('i'), s = document.createElement('span'); b.className = cls; b.dataset.l = k; b.dataset.q = bare(LANGS[k]) + ' ' + bare(ENGLISH[k]); n.textContent = LANGS[k]; n.lang = tag(k); e.textContent = LANGS[k] === ENGLISH[k] ? '' : ENGLISH[k]; s.textContent = info; if (k === now) b.setAttribute('aria-current', 'true'); b.append(n, e, s); b.onclick = () => { $('sheet').close(); onPick(k); }; return b; })); sift();
+}
+const byName = (a, b) => ENGLISH[a].localeCompare(ENGLISH[b]);
+function openSheet(title) { $('sheetTitle').textContent = title; $('find').value = ''; sift(); $('sheet').showModal(); $('sheet').scrollTop = 0; $('langs').querySelector('[aria-current]')?.focus({ preventScroll: true }); }
+$('find').oninput = () => { sift(); $('sheet').scrollTop = 0; }; $('find').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('langs').querySelector('button:not([hidden])')?.focus(); } };
+$('shut').onclick = () => $('sheet').close(); $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
 
 /* Pi */
 let cfg = { price: 1, test: true }, piUser = null, piStarted = false;
@@ -110,7 +121,7 @@ async function drawQR(url) {
 }
 function speaker(code, key) {
   show('host'); store.set('room', code); $('hostCode').textContent = code; $('host').classList.remove('live', 'ask', 'said', 'over'); $('hostHome').hidden = true; $('hostText').replaceChildren(); $('hostMsg').textContent = ''; $('finish').disabled = $('mic').disabled = false;
-  let on = false, audio = null, lock = null, wait = [], now = null, last = 0;
+  let on = false, audio = null, lock = null, wait = [], now = null, last = 0, from = 'en', fixed = false, asked = false, opened = {};
   const url = () => (cfg.share || location.origin) + '/?room=' + code; config.then(() => drawQR(url())).catch(() => { $('qr').hidden = true; });
   const box = $('hostRibbon'), bands = box.querySelector('.bands'), ribbon = cloth(box, { band: 62 }), names = {}, shown = {}; bands.replaceChildren();
   const wideText = () => innerWidth < 900 ? 27 : 64, short = t => { const n = wideText(); return t.length > n ? t.slice(0, n).replace(/\s\S*$/, '') + '…' : t; };
@@ -118,11 +129,11 @@ function speaker(code, key) {
   const said = (l, t) => { if (!names[l]) return; clearTimeout(shown[l]); ribbon.words(l, short(t), '', true); shown[l] = setTimeout(() => { shown[l] = 0; if (names[l]) ribbon.words(l, ...names[l], true); }, 5200); };
   // Black is the speaker's own words, colour is open, grey is someone waiting for a language nobody has opened.
   const stripes = m => {
-    const r = m.readers || {}, open = Object.keys(m.open), wait = Object.keys(r).filter(l => l !== 'en' && !m.open[l]).sort((a, b) => r[b] - r[a]).slice(0, Math.max(1, 5 - open.length));
-    const list = [['en', 'l-en', 1, 'reading'], ...open.map(l => [l, 'l-' + l, 1, 'reading']), ...wait.map(l => [l, 'idle', .7, 'waiting'])];
-    for (const [id, cls, , word] of list) { let p = bands.querySelector(`[data-id="${id}"]`); if (!p) { p = el('', ''); p.dataset.id = id; const b = document.createElement('b'), n = document.createElement('span'); b.textContent = LANGS[id]; b.lang = id; n.className = 'n'; p.append(b, n); bands.append(p); } p.className = cls; p.lastChild.textContent = r[id] ? `${r[id]} ${word}` : word === 'reading' ? 'open' : ''; }
+    const r = m.readers || {}, open = Object.keys(m.open), wait = Object.keys(r).filter(l => l !== from && !m.open[l]).sort((a, b) => r[b] - r[a]).slice(0, Math.max(1, 5 - open.length));
+    const list = [[from, 'l-voice', 1, 'reading'], ...open.map(l => [l, 'l-' + l, 1, 'reading']), ...wait.map(l => [l, 'idle', .7, 'waiting'])];
+    for (const [id, cls, , word] of list) { let p = bands.querySelector(`[data-id="${id}"]`); if (!p) { p = el('', ''); p.dataset.id = id; const b = document.createElement('b'), n = document.createElement('span'); b.textContent = LANGS[id]; b.lang = tag(id); n.className = 'n'; p.append(b, n); bands.append(p); } p.className = cls; p.lastChild.textContent = r[id] ? `${r[id]} ${word}` : word === 'reading' ? 'open' : ''; }
     for (const p of [...bands.children]) if (!list.some(x => x[0] === p.dataset.id)) p.remove();
-    bands.querySelector('[data-id=en]').lastChild.textContent = r.en ? `${r.en} reading` : 'your own words';
+    bands.querySelector(`[data-id="${from}"]`).lastChild.textContent = r[from] ? `${r[from]} reading` : 'your own words';
     ribbon.set(list.map(([id, cls, w]) => ({ id, cls, w }))); for (const k in names) delete names[k]; for (const [id] of list) { const p = bands.querySelector(`[data-id="${id}"]`); names[id] = [LANGS[id], p.lastChild.textContent]; if (!shown[id]) ribbon.words(id, ...names[id]); }
     $('hostOpen').textContent = open.length || m.ended ? '' : !payOn() ? 'Opening other languages is not switched on yet.' : wait.length ? `Someone is waiting for ${ENGLISH[wait[0]]}. Anyone in the room can open it for everyone.` : 'No language is open yet. Anyone in the room can open one for everyone.';
   };
@@ -132,12 +143,16 @@ function speaker(code, key) {
   const over = t => { msg(t, true); store.set('room', ''); $('host').classList.add('over'); $('hostOpen').textContent = ''; $('hostHome').hidden = false; };
   const link = connect(() => `/ws/${code}?role=host&key=${key}&since=${last}`, m => {
     if (m.type === 'state') {
+      from = m.from || 'en'; fixed = m.fixed; opened = m.open;
+      // The language chosen last time is used again in a new room.
+      if (!asked) { asked = true; const s = store.get('speak'); if (!fixed && s !== from && SPOKEN.includes(s)) link.send({ type: 'from', lang: s }); }
+      $('speakIn').hidden = fixed; $('speakName').textContent = LANGS[from]; $('speakName').lang = tag(from); $('hostText').lang = tag(from); $('hostText').dir = dir(from);
       $('hostCount').textContent = m.listeners ? m.listeners + ' reading' : 'No readers yet';
       stripes(m);
       if (m.ended) { off(); over('This room has ended.'); } else if (on) { msg('', true); bar(m.live ? 'You’re live' : 'Connecting…'); }
     } else if (m.type === 'history') { for (const i of m.items) line(i.id, i.src); }
     else if (m.type === 'caption') line(m.id, m.src);
-    else if (m.type === 'partial') { if (!now) now = el('now', ''); now.textContent = m.text; if (m.text && on) { const w = m.text.split(' ').slice(-4).join(' '); ribbon.voice(w); } if (m.text) { $('host').classList.add('said'); $('hostText').append(now); } else now.remove(); down(); }
+    else if (m.type === 'partial') { if (!now) now = el('now', ''); now.textContent = m.text; if (m.text && on) { const w = m.text.split(' ').slice(-4).join(' ').slice(-34); ribbon.voice(w); } if (m.text) { $('host').classList.add('said'); $('hostText').append(now); } else now.remove(); down(); }
     else if (m.type === 'opened') flood(m.lang, m.who);
     else if (m.type === 'said') { for (const l in m.text) said(l, m.text[l]); }
     else if (m.type === 'problem') { off(); msg(m.text); }
@@ -167,6 +182,7 @@ function speaker(code, key) {
   function off() { on = false; if (audio) { audio.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); audio.ctx?.close().catch(() => {}); audio = null; } lock?.release().catch(() => {}); lock = null; ribbon.level(0); bar('Your voice'); $('micText').textContent = 'Start speaking'; $('mic').classList.remove('on'); $('host').classList.remove('live', 'ask'); }
   function stop() { off(); link.send({ type: 'stop' }); bar('Paused'); msg('', true); }
   const seen = () => { if (!document.hidden && on) { wake(); audio?.ctx.resume().catch(() => {}); } }; document.addEventListener('visibilitychange', seen);
+  $('speakIn').onclick = () => { rows(SPOKEN.filter(k => !opened[k]).sort((a, b) => (b === from) - (a === from) || byName(a, b)).map(k => [k, k === from ? 'l-voice' : 'l-' + k, '']), from, k => { store.set('speak', k); link.send({ type: 'from', lang: k }); }); openSheet('I will speak'); };
   $('mic').onclick = start; $('finish').onclick = () => { const b = $('finish'); if (b.dataset.sure) { off(); link.send({ type: 'end' }); $('finishText').textContent = 'End room'; delete b.dataset.sure; return; } b.dataset.sure = 1; $('finishText').textContent = 'Tap again'; setTimeout(() => { delete b.dataset.sure; $('finishText').textContent = 'End room'; }, 4000); };
   $('copy').onclick = async () => {
     const u = url(), text = 'Read along live in your own language: ' + u, done = t => { $('copyText').textContent = t; setTimeout(() => { $('copyText').textContent = 'Share link'; }, 1800); };
@@ -174,14 +190,14 @@ function speaker(code, key) {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) try { return await navigator.share({ title: 'One Mic', text: 'Read along live in your own language', url: u }); } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(u); done('Link copied'); } catch { msg(u, true); }
   };
-  return () => { off(); Object.values(shown).forEach(clearTimeout); ribbon.stop(); link.off = true; link.ws?.close(); document.removeEventListener('visibilitychange', seen); };
+  return () => { off(); if ($('sheet').open) $('sheet').close(); Object.values(shown).forEach(clearTimeout); ribbon.stop(); link.off = true; link.ws?.close(); document.removeEventListener('visibilitychange', seen); };
 }
 
 // The sample room plays a written speech on this phone. Nothing is sent, and opening a language is free.
 function sample(onMsg, onState) {
   const now = () => Date.now(), open = {}, said = [], timers = new Set(), c = { up: true, off: false }; let lang = 'en', live = true, ended = false, lines = [];
   const at = (ms, f) => { const t = setTimeout(() => { timers.delete(t); if (!c.off) f(); }, ms); timers.add(t); };
-  const state = () => onMsg({ type: 'state', live, ended, open: { ...open }, listeners: 6, readers: {} });
+  const state = () => onMsg({ type: 'state', from: 'en', live, ended, open: { ...open }, listeners: 6, readers: {} });
   const history = () => onMsg({ type: 'history', lang, since: 0, items: said.map(i => ({ id: i + 1, src: lines[i].src, text: open[lang] ? lines[i].text[lang] : null })) });
   c.open = (l, who) => { open[l] = { until: now() + 36e5, who }; state(); onMsg({ type: 'opened', lang: l, who }); said.forEach((i, n) => at(500 + n * 260, () => lang === l && onMsg({ type: 'text', id: i + 1, lang: l, text: lines[i].text[l] }))); };
   c.send = m => { if (m.type === 'lang') { lang = m.lang; history(); } };
@@ -196,39 +212,42 @@ function sample(onMsg, onState) {
 
 /* Listener */
 function listener(code, demo) {
-  show('listen'); const feed = $('feed'); feed.replaceChildren(); $('note').hidden = $('over').hidden = true; $('empty').hidden = false; $('intro').textContent = demo ? 'This is a sample. Nobody is speaking: the speech was written for it, and One Mic translated it. Tap the language name above to change it.' : `Room ${code}. Captions are automatic and can be wrong.`; $('overTitle').textContent = demo ? 'That was the sample' : 'This room has ended'; $('overText').textContent = demo ? 'Open One Mic in Pi Browser to start a room with your own voice.' : 'You can still read the text here. It is deleted 24 hours after the end.'; const edge = silk ? null : new Edge($('edge')), veil = silk?.open($('top'), { mode: 'cloth', cls: 'l-en', idle: 5, fps: 40, decay: true }); veil?.set([{ id: 'veil', cls: 'l-en', w: 1 }]);
-  const saved = store.get('lang'), phone = (navigator.language || 'en').slice(0, 2); let lang = LANGS[saved] ? saved : LANGS[phone] ? phone : 'en';
+  show('listen'); const feed = $('feed'); feed.replaceChildren(); $('note').hidden = $('over').hidden = true; $('empty').hidden = false; $('intro').textContent = demo ? 'This is a sample. Nobody is speaking: the speech was written for it, and One Mic translated it. Tap the language name above to change it.' : `Room ${code}. Captions are automatic and can be wrong.`; $('overTitle').textContent = demo ? 'That was the sample' : 'This room has ended'; $('overText').textContent = demo ? 'Open One Mic in Pi Browser to start a room with your own voice.' : 'You can still read the text here. It is deleted 24 hours after the end.'; const edge = silk ? null : new Edge($('edge')), veil = silk?.open($('top'), { mode: 'cloth', cls: 'l-voice', idle: 5, fps: 40, decay: true }); veil?.set([{ id: 'veil', cls: 'l-voice', w: 1 }]);
+  const saved = store.get('lang'), phone = fromPhone(navigator.language); let lang = LANGS[saved] ? saved : phone || 'en', from = 'en';
+  const color = k => k === from ? 'l-voice' : 'l-' + k;
   let open = {}, ended = false, last = 0, now = null, noteT; const lines = new Map();
   const have = () => { let n = last; if (isOpen()) for (const [id, l] of lines) if (!l.text) n = Math.min(n, id - 1); return n; };
-  const isOpen = () => lang !== 'en' && !!open[lang];
+  const isOpen = () => lang !== from && !!open[lang];
   const near = () => window.innerHeight + window.scrollY > document.body.scrollHeight - 160;
   const follow = was => { if (was) window.scrollTo(0, document.body.scrollHeight); else $('latest').hidden = false; };
-  const paint = l => { l.p.className = l.failed ? '' : l.wait ? 'wait' : l.fresh ? 'fresh' : ''; l.p.lang = l.text ? lang : 'en'; l.p.dir = l.text && lang === 'ar' ? 'rtl' : 'ltr'; if (l.fresh && l.text && !calm.matches) { l.fresh = false; rise(l.p, l.text); } else l.p.textContent = l.text || l.src; };
+  const paint = l => { l.p.className = l.failed ? '' : l.wait ? 'wait' : l.fresh ? 'fresh' : ''; const k = l.text ? lang : from; l.p.lang = tag(k); l.p.dir = dir(k); if (l.fresh && l.text && !calm.matches) { l.fresh = false; rise(l.p, l.text); } else l.p.textContent = l.text || l.src; };
   // Translated words come up one after another.
   const rise = (p, t) => { let i = 0; p.replaceChildren(...t.split(/(\s+)/).map(w => { if (!w.trim()) return w; const s = document.createElement('span'); s.className = 'w'; s.textContent = w; s.style.animationDelay = Math.min(700, i++ * 34) + 'ms'; return s; })); };
   const add = i => { let l = lines.get(i.id); if (!l) { l = { p: el('', '') }; lines.set(i.id, l); $('empty').hidden = true; now && now.isConnected ? now.before(l.p) : feed.append(l.p); } l.src = i.src; if (i.text) l.text = i.text; l.wait = isOpen() && !l.text; paint(l); last = Math.max(last, i.id); };
   const canPay = () => demo || payOn(), price = () => demo ? 'free here' : `${cfg.price} ${cfg.test ? 'test ' : ''}Pi`, left = u => Math.max(1, Math.round((u - Date.now()) / 6e4));
   const names = () => {
-    $('langName').textContent = LANGS[lang]; $('langName').lang = lang; $('lang').setAttribute('aria-label', `Read in ${ENGLISH[lang] || 'English'}. Change language`);
-    const t = $('top'), cls = isOpen() || lang === 'en' ? 'l-' + lang : 'l-en'; if (t.className !== cls) { t.className = cls; feed.className = 'feed ' + cls; veil?.dress(cls); if (edge) { edge.tint(); setTimeout(() => { edge.tint(); edge.draw(); }, 380); } }
-    $('langs').replaceChildren(...Object.keys(LANGS).sort((a, b) => (b === 'en') - (a === 'en') || !!open[b] - !!open[a]).map(k => { const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'); b.className = 'l-' + k; b.dataset.l = k; n.textContent = LANGS[k]; n.lang = k; s.textContent = k === 'en' ? 'Speaker’s words, free' : open[k] ? `Open, ${left(open[k].until)} min left` : canPay() ? price() : 'Not yet'; if (k === lang) b.setAttribute('aria-current', 'true'); b.append(n, s); b.onclick = () => { $('sheet').close(); pick(k); }; return b; }));
+    $('langName').textContent = LANGS[lang]; $('langName').lang = tag(lang); $('lang').setAttribute('aria-label', `Read in ${ENGLISH[lang]}. Change language`);
+    const t = $('top'), cls = isOpen() ? 'l-' + lang : 'l-voice'; if (t.className !== cls) { t.className = cls; feed.className = 'feed ' + cls; veil?.dress(cls); if (edge) { edge.tint(); setTimeout(() => { edge.tint(); edge.draw(); }, 380); } }
+    // First the free one, then the open ones, the one being read and the phone's own, then the rest by name.
+    const rank = k => k === from ? 0 : open[k] ? 1 : k === lang ? 2 : k === phone ? 3 : 4;
+    rows(Object.keys(LANGS).sort((a, b) => rank(a) - rank(b) || byName(a, b)).map(k => [k, color(k), k === from ? 'Speaker’s words, free' : open[k] ? `Open, ${left(open[k].until)} min left` : canPay() ? price() : 'Not yet']), lang, pick);
   };
   const door = () => {
-    const shut = lang !== 'en' && !open[lang] && !ended; $('lock').hidden = !shut; if (!shut) return;
+    const shut = lang !== from && !open[lang] && !ended; $('lock').hidden = !shut; if (!shut) return;
     $('lock').className = 'l-' + lang + (DARK_TEXT.includes(lang) ? ' dim' : ''); $('lockTitle').textContent = `Open ${ENGLISH[lang]} for the whole room`; $('lockText').textContent = `For now you are reading the speaker’s own words. One payment gives everyone here ${ENGLISH[lang]} for an hour. The room will see your Pi username.`; if (demo) $('lockText').textContent = `For now you are reading the speaker’s own words. In a real room, one payment in Pi gives everyone ${ENGLISH[lang]} for an hour. In this sample it is free.`; $('unlock').textContent = `Open ${ENGLISH[lang]} · ${price()}`; $('unlock').hidden = !canPay(); if (!canPay()) { $('lockTitle').textContent = `${ENGLISH[lang]} is not available yet`; $('lockText').textContent = 'Opening languages is not switched on yet. You are reading the speaker’s own words, which is free.'; }
   };
   const heard = m => {
     const was = near();
-    if (m.type === 'state') { const had = isOpen(); open = m.open; ended = m.ended; $('over').hidden = !ended; names(); door(); if (had !== isOpen()) for (const l of lines.values()) { l.wait = isOpen() && !l.text; paint(l); } $('listenState').textContent = m.ended ? (demo ? 'Finished' : 'Room ended') : m.live ? (demo ? 'Sample' : 'Live') : 'Not started'; if (m.ended) $('empty').hidden = true; else $('empty').textContent = m.live ? 'You’re in. Listening now.' : 'You’re in. The words will appear here when the speaker starts.'; if (!m.live) (veil || edge).level(0); }
+    if (m.type === 'state') { const had = isOpen(); open = m.open; from = m.from || 'en'; ended = m.ended; $('over').hidden = !ended; names(); door(); if (had !== isOpen()) for (const l of lines.values()) { l.wait = isOpen() && !l.text; paint(l); } $('listenState').textContent = m.ended ? (demo ? 'Finished' : 'Room ended') : m.live ? (demo ? 'Sample' : 'Live') : 'Not started'; if (m.ended) $('empty').hidden = true; else $('empty').textContent = m.live ? 'You’re in. Listening now.' : 'You’re in. The words will appear here when the speaker starts.'; if (!m.live) (veil || edge).level(0); }
     else if (m.type === 'history') { if (m.lang !== lang) return; if (!m.since) { feed.replaceChildren(); lines.clear(); } m.items.forEach(add); follow(true); }
     else if (m.type === 'caption') { add(m); follow(was); }
     else if (m.type === 'text' && m.lang === lang) { const l = lines.get(m.id); if (l) { l.text = m.text; l.failed = m.failed; l.wait = false; l.fresh = !m.failed; paint(l); follow(was); } }
-    else if (m.type === 'partial') { if (!now) now = el('now', ''); now.textContent = m.text; now.lang = 'en'; if (m.text) { $('empty').hidden = true; (veil || edge).level(.95); feed.append(now); } else now.remove(); follow(was); }
+    else if (m.type === 'partial') { if (!now) now = el('now', ''); now.textContent = m.text; now.lang = tag(from); now.dir = dir(from); if (m.text) { $('empty').hidden = true; (veil || edge).level(.95); feed.append(now); } else now.remove(); follow(was); }
     else if (m.type === 'opened') { flood(m.lang, m.who); $('note').className = 'l-' + m.lang; $('note').textContent = `${m.who} opened ${ENGLISH[m.lang]} for everyone`; $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => $('note').hidden = true, 8000); }
   }, changed = s => { if (s !== 'up') $('listenState').textContent = s === 'down' ? 'Reconnecting…' : 'Not available'; if (s === 'gone' && !lines.size) { $('empty').textContent = 'This room is not available. Check the code with the speaker.'; } };
-  const link = demo ? sample(heard, changed) : connect(() => `/ws/${code}?role=listener&lang=${lang}&since=${have()}`, heard, changed); if (demo && lang !== 'en') link.send({ type: 'lang', lang });
+  const link = demo ? sample(heard, changed) : connect(() => `/ws/${code}?role=listener&lang=${lang}&since=${have()}`, heard, changed); if (demo && lang !== from) link.send({ type: 'lang', lang });
   function pick(l) { if (l === lang) return; lang = l; store.set('lang', lang); last = 0; feed.replaceChildren(); lines.clear(); now = null; $('lockMsg').textContent = ''; names(); door(); link.send({ type: 'lang', lang }); }
-  $('lang').onclick = () => { names(); $('sheet').showModal(); $('langs').querySelector('[aria-current]')?.focus({ preventScroll: true }); }; $('shut').onclick = () => $('sheet').close(); $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
+  $('lang').onclick = () => { names(); openSheet('Read in'); };
   let size = +store.get('size') || 0; const sized = () => { feed.parentNode.classList.remove('s1', 's2'); if (size) feed.parentNode.classList.add('s' + size); }; sized(); $('bigger').onclick = () => { const was = near(); size = (size + 1) % 3; store.set('size', size); sized(); follow(was); };
   $('unlock').onclick = async () => { $('unlock').disabled = true; const say = t => { $('lockMsg').textContent = t; }; say(''); try { if (demo) link.open(lang, 'You'); else await unlock(code, lang, say); say(''); } catch (e) { $('lockMsg').textContent = e.message; } $('unlock').disabled = false; };
   $('latest').onclick = () => window.scrollTo(0, document.body.scrollHeight);

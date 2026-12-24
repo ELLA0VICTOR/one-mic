@@ -101,8 +101,11 @@ Pi communities meet across borders. A speaker uses one language, and some of the
 | Demand | The speaker sees how many people read each language, and which ones are waiting. |
 | Sample room | Shows the idea in any browser, without sign-in or payment. |
 
-**Speaker's language:** English, for now.
-**Reading languages:** English, French, Portuguese, Spanish, Vietnamese, Indonesian, Chinese, Korean, Hindi, Arabic, Yoruba and Hausa.
+**Reading: 40 languages.** Amharic, Arabic, Bengali, Czech, Dutch, English, Filipino, French, German, Greek, Hausa, Hindi, Hungarian, Igbo, Indonesian, Italian, Japanese, Korean, Malay, Marathi, Nepali, Persian, Polish, Portuguese, Punjabi, Romanian, Russian, Simplified Chinese, Spanish, Swahili, Tamil, Telugu, Thai, Traditional Chinese, Turkish, Ukrainian, Urdu, Uzbek, Vietnamese and Yoruba.
+
+**Speaking: 34 of them.** The speaker picks a language before starting. Amharic, Igbo, Thai, Traditional Chinese, Urdu and Yoruba are for reading only. For Mandarin, choose Simplified Chinese.
+
+Up to five languages can be open in one room at the same time.
 
 The satin ribbon is the idea in one picture: a black ribbon is the voice, and it turns and leaves as one coloured ribbon per language.
 
@@ -124,11 +127,12 @@ State on 24 December 2026.
 | Pi sign-in | Works in Pi Browser on an iPhone |
 | Live English captions | Work in Pi Browser on an iPhone, with a computer reading along |
 | Pi payment | One 1 Test Pi payment made from an iPhone, then confirmed by Pi as approved, verified and completed |
+| Spoken languages | English with a real speaker. Spanish, Mandarin, Hindi and Arabic with short computer-made speech. The other 29 have not been tried |
+| Translation quality | The sample room is translated into all 39 other languages by the app. No native speaker has checked them. Yoruba is the one we trust least |
 | Payment refusals | Wrong payer, wrong amount and repeated reports are refused in automated tests |
 | Translation | Every sentence arrived in our tests. In one 16-sentence run, French took about 1.1 seconds per sentence |
 | Real Pi payment | Switched on since 24 December 2026. No real payment has been made yet |
 | Android, noisy rooms, large audiences, talks near an hour | Not tested yet |
-| Translation quality | Not checked by native speakers. Yoruba is the one we trust least |
 
 ## Architecture
 
@@ -158,7 +162,7 @@ flowchart LR
 
 - **Translate once for everyone.** Each sentence is one request for all open languages, however many people read them.
 - **Do not wait for silence.** Sentences are translated when they finish, not when the speaker pauses.
-- **Never show a false translation.** A reply that only repeats the English is refused, and another model is tried. If all fail, readers see the speaker's own words.
+- **Never show a false translation.** A reply that only repeats the speaker's words is refused, and another model is tried. If all fail, readers see the speaker's own words.
 - **Keep keys on the server.** No service key is ever sent to a phone.
 
 ## Pi integration
@@ -319,6 +323,7 @@ one-mic/
 │   ├── public/
 │   │   ├── index.html        Home, speaker and reader screens
 │   │   ├── app.js            Screens, Pi sign-in and payment, reconnecting
+│   │   ├── langs.js          The language list, shared by the phone and the server
 │   │   ├── silk.js           The satin ribbon in 3D
 │   │   ├── ribbon.js         The flat ribbon for phones without WebGL 2
 │   │   ├── sample.js         Speech and translations for the sample room
@@ -353,7 +358,7 @@ Read the full [privacy page](https://one-mic.deadletter.workers.dev/privacy) and
 
 ## Known limits
 
-- The speaker must use English.
+- The speaker picks one language per room and cannot switch after the first sentence. Mixing languages in one talk is not supported.
 - A room has up to 50 readers and 5 open languages.
 - Captions and translations are automatic and can be wrong.
 - Pi payments cannot be sent back, so a payment that arrives too late becomes a free unlock.

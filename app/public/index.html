@@ -30,6 +30,7 @@
   <section id="hostText" class="feed" aria-label="Your words"></section>
   <div class="ribbon" id="hostRibbon"><canvas aria-hidden="true"></canvas><p class="bar"></p><div class="bands"></div></div>
   <div class="act"><p id="hostOpen"></p><p id="hostMsg" class="msg" role="status"></p>
+    <button id="speakIn" class="soft" aria-haspopup="dialog"><span>You speak <b id="speakName">English</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
     <div class="dock"><button id="invite" class="side"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.4"/><rect x="14" y="4" width="6" height="6" rx="1.4"/><rect x="4" y="14" width="6" height="6" rx="1.4"/><path d="M14.5 14.5h2v2h-2zM19 19h.5M19.5 14.5v1M14.5 19.5h1"/></svg><span id="inviteText">Code</span></button><button id="mic" class="big"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" class="fill"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><svg viewBox="0 0 24 24" aria-hidden="true" class="sq"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" class="fill"/></svg><span id="micText">Start speaking</span></button><button id="finish" class="side"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="finishText">End room</span></button></div>
     <button id="hostHome" class="big" hidden>Back to home</button>
     <p class="small">Sound is never saved. The text is deleted 24 hours after the room ends.</p></div>
@@ -46,6 +47,6 @@
   <section id="lock" hidden><h2 id="lockTitle"></h2><p id="lockText"></p><button id="unlock"></button><p id="lockMsg" role="status"></p></section>
 </main>
 
-<dialog id="sheet" aria-labelledby="sheetTitle"><header><h2 id="sheetTitle">Read in</h2><button id="shut" class="soft" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="langs"></div></dialog>
+<dialog id="sheet" aria-labelledby="sheetTitle"><header><h2 id="sheetTitle">Read in</h2><button id="shut" class="soft" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><input id="find" type="search" placeholder="Search languages" aria-label="Search languages" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></header><div id="langs"></div><p id="none" hidden>No language matches. Try its English name.</p></dialog>
 <div id="flood" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><p></p></div>
 <script src="/app.js" type="module"></script></body></html>

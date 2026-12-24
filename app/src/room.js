@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { LANGS, Sentences } from './text.js';
+import { Sentences } from './text.js';
+import { has, SPOKEN, tag } from '../public/langs.js';
 import { translate } from './translate.js';
 const DAY = 864e5, HOUR = 36e5, MAX_OPEN = 5;
 const KEYTERMS = ['Pi', 'KYC', 'mainnet', 'passphrase', 'Pi Network', 'Pioneers'];
@@ -7,13 +8,16 @@ const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; 
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.sql = ctx.storage.sql; this.sen = new Sentences(); this.stt = null; this.queue = []; this.partial = '';
+    super(ctx, env); this.sql = ctx.storage.sql; this.stt = null; this.queue = []; this.partial = '';
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS caps(id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, at INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tr(id INTEGER, lang TEXT, text TEXT, PRIMARY KEY(id, lang))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS paid(id TEXT PRIMARY KEY, until INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS open(lang TEXT PRIMARY KEY, until INTEGER, who TEXT)');
+    this.sen = new Sentences({ lang: this.from() });
   }
+  // The language the speaker talks in. Reading it is free.
+  from() { return this.get('from') || 'en'; }
   get(k) { const r = this.sql.exec('SELECT v FROM meta WHERE k=?', k).toArray()[0]; return r ? JSON.parse(r.v) : null; }
   set(k, v) { this.sql.exec('INSERT OR REPLACE INTO meta VALUES(?,?)', k, JSON.stringify(v)); }
   async create(code, key) {
@@ -21,9 +25,12 @@ export class Room extends DurableObject {
     this.set('code', code); this.set('key', key); this.set('used', 0); this.set('made', Date.now());
     await this.ctx.storage.setAlarm(Date.now() + DAY); return true;
   }
+  // Once words are written down, or that language is paid for, the speaker's language stays as it is.
+  fixed() { return !!this.want || !!this.get('ended') || !!this.sql.exec('SELECT id FROM caps LIMIT 1').toArray()[0]; }
+  speak(lang) { if (SPOKEN.includes(lang) && !this.fixed() && !this.langs()[lang]) { this.set('from', lang); this.sen = new Sentences({ lang }); } this.all(this.state()); }
   langs() { const now = Date.now(), o = {}; for (const r of this.sql.exec('SELECT * FROM open')) if (r.until > now) o[r.lang] = { until: r.until, who: r.who }; return o; }
   readers() { const o = {}; for (const ws of this.ctx.getWebSockets('listener')) { const l = ws.deserializeAttachment()?.lang; if (l) o[l] = (o[l] || 0) + 1; } return o; }
-  state() { return { type: 'state', live: !!this.stt, ended: !!this.get('ended'), open: this.langs(), listeners: this.ctx.getWebSockets('listener').length, readers: this.readers(), left: Math.max(0, +this.env.ROOM_MINUTES * 60 - (this.get('used') || 0)) }; }
+  state() { return { type: 'state', from: this.from(), fixed: this.fixed(), live: !!this.stt, ended: !!this.get('ended'), open: this.langs(), listeners: this.ctx.getWebSockets('listener').length, readers: this.readers(), left: Math.max(0, +this.env.ROOM_MINUTES * 60 - (this.get('used') || 0)) }; }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch {} }
   all(m) { for (const ws of this.ctx.getWebSockets()) this.send(ws, m); }
 
@@ -35,16 +42,16 @@ export class Room extends DurableObject {
     const [client, server] = Object.values(new WebSocketPair());
     if (role === 'host') for (const old of this.ctx.getWebSockets('host')) try { old.close(4001, 'Opened somewhere else'); } catch {}
     this.ctx.acceptWebSocket(server, [role]);
-    const lang = LANGS[q.get('lang')] ? q.get('lang') : 'en';
+    const lang = has(q.get('lang')) ? q.get('lang') : this.from();
     server.serializeAttachment({ role, lang });
-    this.send(server, this.state()); this.history(server, role === 'host' ? 'en' : lang, +q.get('since') || 0);
+    this.send(server, this.state()); this.history(server, role === 'host' ? this.from() : lang, +q.get('since') || 0);
     this.all(this.state());
     return new Response(null, { status: 101, webSocket: client });
   }
   // Past captions. A locked language gets the speaker's own words, which are free.
   history(ws, lang, since = 0) {
     const rows = this.sql.exec('SELECT c.id, c.src, t.text FROM caps c LEFT JOIN tr t ON t.id=c.id AND t.lang=? WHERE c.id>? ORDER BY c.id', lang, since).toArray();
-    const mine = lang !== 'en' && !!this.langs()[lang];
+    const mine = lang !== this.from() && !!this.langs()[lang];
     this.send(ws, { type: 'history', lang, since, items: rows.map(r => ({ id: r.id, src: r.src, text: mine ? r.text : null })) });
   }
   async webSocketMessage(ws, m) {
@@ -52,8 +59,8 @@ export class Room extends DurableObject {
     if (typeof m !== 'string') { if (me.role === 'host' && m.byteLength <= 32000) this.audio(m); return; }
     let j; try { j = JSON.parse(m); } catch { return; }
     if (j.type === 'ping') return this.send(ws, { type: 'pong' });
-    if (me.role === 'host') { if (j.type === 'start') return this.start(); if (j.type === 'stop') return this.stop(); if (j.type === 'end') return this.end(); }
-    else if (j.type === 'lang' && LANGS[j.lang]) { ws.serializeAttachment({ ...me, lang: j.lang }); this.history(ws, j.lang); this.all(this.state()); }
+    if (me.role === 'host') { if (j.type === 'start') return this.start(); if (j.type === 'stop') return this.stop(); if (j.type === 'end') return this.end(); if (j.type === 'from') return this.speak(j.lang); }
+    else if (j.type === 'lang' && has(j.lang)) { ws.serializeAttachment({ ...me, lang: j.lang }); this.history(ws, j.lang); this.all(this.state()); }
   }
   async webSocketClose(ws) { try { ws.close(); } catch {} const me = ws.deserializeAttachment(); if (me.role === 'host' && this.ctx.getWebSockets('host').filter(x => x !== ws).length === 0 && this.want) { clearTimeout(this.grace); this.grace = setTimeout(() => this.stop(), 15000); } this.all(this.state()); }
   async webSocketError(ws) { return this.webSocketClose(ws); }
@@ -67,7 +74,7 @@ export class Room extends DurableObject {
     if (!this.want) return;
     if ((this.get('used') || 0) >= +this.env.ROOM_MINUTES * 60) { this.problem('This room has used its full time.'); return this.end(); }
     if (!await this.meter().add('seconds', 30, +this.env.DAILY_MINUTES * 60)) { this.want = false; return this.problem('One Mic has reached its limit for today. Please try again tomorrow.'); }
-    const q = new URLSearchParams({ model_id: 'scribe_v3_live', audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: '0.8', language_code: 'en' });
+    const q = new URLSearchParams({ model_id: 'scribe_v3_live', audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: '0.8', language_code: tag(this.from()).split('-')[0] });
     for (const k of KEYTERMS) q.append('keyterms', k);
     let ws; try { const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { Upgrade: 'websocket', 'xi-api-key': this.env.ELEVENLABS_API_KEY } }); ws = r.webSocket; if (!ws) console.log('speech service refused', r.status); } catch (e) { console.log('speech service', e.name); }
     if (!ws) return this.retry();
@@ -111,7 +118,7 @@ export class Room extends DurableObject {
     if (!langs.length || !items.length) return;
     const before = this.sql.exec('SELECT src FROM caps WHERE id<? ORDER BY id DESC LIMIT 2', items[0].id).toArray().reverse().map(r => r.src);
     try {
-      const out = await translate(this.env, items, langs, before);
+      const out = await translate(this.env, items, langs, before, this.from());
       for (const it of items) for (const l of langs) this.sql.exec('INSERT OR REPLACE INTO tr VALUES(?,?,?)', it.id, l, out[it.id][l]);
       for (const ws of this.ctx.getWebSockets('listener')) { const { lang } = ws.deserializeAttachment(); if (langs.includes(lang)) for (const it of items) this.send(ws, { type: 'text', id: it.id, lang, text: out[it.id][lang] }); }
       // The speaker sees each new sentence arrive in every open language.
@@ -120,7 +127,8 @@ export class Room extends DurableObject {
   }
   // Opens a language for everyone, or adds an hour if it is already open. Only called after payment is checked.
   canOpen(lang) {
-    if (!LANGS[lang] || lang === 'en') return { ok: false, why: 'Unknown language' };
+    if (!has(lang)) return { ok: false, why: 'Unknown language' };
+    if (lang === this.from()) return { ok: false, why: 'The speaker is speaking this language, so it is already free' };
     if (!this.get('key') || this.get('ended')) return { ok: false, why: 'This room has ended' };
     const now = this.langs(); return !now[lang] && Object.keys(now).length >= MAX_OPEN ? { ok: false, why: 'Five languages are already open' } : { ok: true };
   }

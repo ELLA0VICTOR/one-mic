@@ -4,7 +4,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)'), night = matchMedia(
 const ROW = 128, WIDE = 2048, ROWS = 12, KEEP = 512, STEP = 1 / 60, NU = 230, NV = 22;
 const REST = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif', FONT = 'Geom, ' + REST, MONO = '"Geist Mono", ui-monospace, Consolas, monospace';
 // Geom has no letters for these three languages, so they use the phone's own font.
-const face = id => ['vi', 'yo', 'ha'].includes(id) ? REST : FONT;
+const face = id => ['vi', 'yo', 'ha', 'ig', 'uz'].includes(id) ? REST : FONT;
 const VERT = `#version 300 es
 precision highp float; in vec2 g; uniform vec4 uL, uM, uO, uS; uniform vec3 uV, uF; uniform vec3 uQ; uniform float uT, uLong, uMode, uSwell, h[64]; out vec3 vN, vT; out vec2 vP; out float vU, vV, vK;
 const float PI = 3.14159265;
@@ -92,7 +92,7 @@ export class Silk {
     return { set: live((l, s) => this.set(l, s)), level: live(v => this.level(v)), voice: live((t, soft) => this.voice(t, soft)), words: live((i, t, s, w) => this.words(i, t, s, w)), dress: live(cls => { this.o.cls = cls; this.tint(); this.go(); }), stop: live(() => { this.token = null; this.want = 0; }) };
   }
   look(cls) { const d = document.createElement('i'); d.className = cls; this.c.parentNode.append(d); const s = getComputedStyle(d), g = k => s.getPropertyValue(k).trim(), q = v => { if (v[0] === '#') return rgb(v); d.style.color = v; return rgb(getComputedStyle(d).color); }, r = { c: q(g('--c')), on: q(g('--on')) }; d.remove(); return r; }
-  tint() { const v = this.look(this.o?.cls || 'l-en'); this.kc = v.c; this.kon = v.on; this.ink ??= v.c; this.inkOn = v.on; for (const b of this.bands) { const n = this.look(b.cls); b.goal = n.c; b.on = n.on; b.rgb ??= n.c; } }
+  tint() { const v = this.look(this.o?.cls || 'l-voice'); this.kc = v.c; this.kon = v.on; this.ink ??= v.c; this.inkOn = v.on; for (const b of this.bands) { const n = this.look(b.cls); b.goal = n.c; b.on = n.on; b.rgb ??= n.c; } }
   set(list, still) {
     const had = new Map(this.bands.map(b => [b.id, b])), first = !this.bands.length, used = new Set(this.bands.map(b => b.row));
     const next = list.map(n => { let b = had.get(n.id); if (!b) { let row = 1; while (used.has(row) && row < ROWS - 1) row++; used.add(row); b = { id: n.id, row, w: first || still ? n.w : 0, text: '', rev: 1 }; } had.delete(n.id); b.to = n.w; b.cls = n.cls; if (still) b.w = n.w; return b; });
