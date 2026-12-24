@@ -1,1 +1,1 @@
-{"name":"one-mic","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"wrangler dev","test":"node --test \"test/*.test.js\""},"devDependencies":{"wrangler":"^4.177.0"}}
+{"name":"one-mic","private":true,"license":"MIT","version":"0.1.0","type":"module","scripts":{"dev":"wrangler dev","test":"node --test \"test/*.test.js\""},"devDependencies":{"wrangler":"^4.177.0"}}
