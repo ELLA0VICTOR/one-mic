@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/public/icon.png" width="112" height="112" alt="One Mic: a black ribbon that turns and leaves as four coloured ones" />
+  <img src="app/public/icon.png" width="112" height="112" alt="One Mic logo: a white microphone on blue" />
 </p>
 
 <h1 align="center">One Mic</h1>
