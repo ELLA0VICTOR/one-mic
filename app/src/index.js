@@ -13,14 +13,14 @@ export default {
     const u = new URL(req.url), origin = req.headers.get('origin');
     if (origin && new URL(origin).host !== u.host) return json({ error: 'Wrong site' }, 403);
     if (u.pathname === '/api/rooms' && req.method === 'POST') {
-      if (env.SIGNIN !== 'no') { const me = await who(req, env); if (!me) return json({ error: 'Please sign in with Pi to start a room.' }, 401); if (!await meter(env).add('rooms-' + me.uid, 1, 10)) return json({ error: 'You have started 10 rooms today. Please try again tomorrow.' }, 429); }
+      let me; if (env.SIGNIN !== 'no') { me = await who(req, env); if (!me) return json({ error: 'Please sign in with Pi to start a room.' }, 401); if (!await meter(env).add('rooms-' + me.uid, 1, 10)) return json({ error: 'You have started 10 rooms today. Please try again tomorrow.' }, 429); }
       if (!await meter(env).add('rooms', 1, +env.ROOMS_PER_DAY)) return json({ error: 'No more rooms today. Please try again tomorrow.' }, 429);
-      const code = rnd(6), key = rnd(32); if (!await room(env, code).create(code, key)) return json({ error: 'Please try again' }, 503);
+      const code = rnd(6), key = rnd(32); if (!await room(env, code).create(code, key, me?.uid)) return json({ error: 'Please try again' }, 503);
       return json({ code, key });
     }
     const local = ['localhost', '127.0.0.1'].includes(u.hostname);
     if (u.pathname === '/validation-key.txt') return env.VALIDATION_KEY ? new Response(env.VALIDATION_KEY.trim(), { headers: { 'content-type': 'text/plain' } }) : new Response('Not found', { status: 404 });
-    if (u.pathname === '/api/config') return json({ price: price(env), test: env.PI_NETWORK !== 'mainnet', share: local ? '' : env.SHARE_URL || '', sandbox: local, pay: !!env.PI_NETWORK_API_KEY, signin: env.SIGNIN !== 'no', dev: local && env.DEV_UNLOCK === 'yes' });
+    if (u.pathname === '/api/config') return json({ price: price(env), test: env.PI_NETWORK !== 'mainnet', share: local ? '' : env.SHARE_URL || '', full: env.FULL_URL || '', minutes: +env.ROOM_MINUTES, sandbox: local, pay: !!env.PI_NETWORK_API_KEY, signin: env.SIGNIN !== 'no', dev: local && env.DEV_UNLOCK === 'yes' });
     if (u.pathname.startsWith('/api/pi/') && req.method === 'POST') {
       if (!env.PI_NETWORK_API_KEY) return json({ ok: false, why: 'Pi payments are not switched on yet.' }, 503);
       const b = await req.json().catch(() => ({})), good = /^[a-z0-9]{6}$/.test(b.room || '') && /^[a-z]{2}$/.test(b.lang || '');

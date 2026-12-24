@@ -156,7 +156,7 @@ flowchart LR
 | **Worker** | Serves the screens, checks Pi sign-in and passes each request to the right object |
 | **Room** | Holds one room: the speech connection, sentences, translations, open languages, time limits and deletion |
 | **Payments** | Holds one payment or one person's free unlocks, and handles one step at a time |
-| **Meter** | Counts minutes and rooms for the whole app, so a busy day cannot run up a bill |
+| **Meter** | Counts minutes and rooms for the whole app, so a busy day cannot run up a bill and one person cannot use it all |
 
 **Choices that matter**
 
@@ -262,9 +262,10 @@ To speak in a real room, copy `.dev.vars.example` to `.dev.vars`, add the two se
 | --- | --- | --- | --- |
 | `PI_NETWORK` | `testnet` | `mainnet` | The Pi network a payment must come from |
 | `PRICE_PI` | `1` | `1` | Price of one language for one hour. The Mainnet price is not final |
-| `ROOM_MINUTES` | `60` | `60` | Speaking time per room |
-| `MAX_LISTENERS` | `50` | `50` | Readers per room |
+| `ROOM_MINUTES` | `10` | `60` | Speaking time per room |
+| `MAX_LISTENERS` | `10` | `50` | Readers per room |
 | `DAILY_MINUTES` | `120` | `60` | Speaking time per day for the whole app |
+| `PERSON_MINUTES` | `20` | `30` | Speaking time per day for one Pi account |
 | `ROOMS_PER_DAY` | `100` | `100` | Rooms per day for the whole app |
 | `MODELS` | three models | three models | Translation models, tried in turn |
 | `SHARE_URL` | PiNet address | PiNet address | Base of the share link and QR code |
@@ -359,6 +360,9 @@ Read the full [privacy page](https://one-mic.deadletter.workers.dev/privacy) and
 ## Known limits
 
 - The speaker picks one language per room and cannot switch after the first sentence. Mixing languages in one talk is not supported.
+- One Pi account can speak for 30 minutes a day, and the whole Mainnet app for 60.
+- **The test version is a short trial.** A room there lasts 10 minutes with up to 10 readers, and one account can speak for 20 minutes a day. Real meetings belong on Mainnet.
+- The strongest swear words are hidden in English, Spanish, French, Portuguese, German and Italian speech. Other languages have no filter.
 - A room has up to 50 readers and 5 open languages.
 - Captions and translations are automatic and can be wrong.
 - Pi payments cannot be sent back, so a payment that arrives too late becomes a free unlock.

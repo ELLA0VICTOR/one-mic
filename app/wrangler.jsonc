@@ -7,7 +7,7 @@
   "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Room", "Meter", "Payments"] } ],
   "vars": {
     "MODELS": "google/gemini-2.5-flash-lite,openai/gpt-4o-mini-fast,openai/gpt-4.1-mini",
-    "DAILY_MINUTES": "120", "ROOM_MINUTES": "60", "MAX_LISTENERS": "50", "ROOMS_PER_DAY": "100",
-    "PI_NETWORK": "testnet", "PRICE_PI": "1", "SHARE_URL": "https://onemic9386.pinet.com"
+    "DAILY_MINUTES": "120", "PERSON_MINUTES": "20", "ROOM_MINUTES": "10", "MAX_LISTENERS": "10", "ROOMS_PER_DAY": "100",
+    "PI_NETWORK": "testnet", "PRICE_PI": "1", "FULL_URL": "https://onemic8438.pinet.com", "SHARE_URL": "https://onemic9386.pinet.com"
   }
 }

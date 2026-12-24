@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Sentences } from './text.js';
 import { has, SPOKEN, tag } from '../public/langs.js';
 import { translate } from './translate.js';
+import { clean } from './clean.js';
 const DAY = 864e5, HOUR = 36e5, MAX_OPEN = 5;
 const KEYTERMS = ['Pi', 'KYC', 'mainnet', 'passphrase', 'Pi Network', 'Pioneers'];
 const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, i + 4096)); return btoa(s); };
@@ -20,9 +21,9 @@ export class Room extends DurableObject {
   from() { return this.get('from') || 'en'; }
   get(k) { const r = this.sql.exec('SELECT v FROM meta WHERE k=?', k).toArray()[0]; return r ? JSON.parse(r.v) : null; }
   set(k, v) { this.sql.exec('INSERT OR REPLACE INTO meta VALUES(?,?)', k, JSON.stringify(v)); }
-  async create(code, key) {
+  async create(code, key, uid) {
     if (this.get('key')) return false;
-    this.set('code', code); this.set('key', key); this.set('used', 0); this.set('made', Date.now());
+    this.set('code', code); this.set('key', key); this.set('used', 0); this.set('made', Date.now()); if (uid) this.set('uid', uid);
     await this.ctx.storage.setAlarm(Date.now() + DAY); return true;
   }
   // Once words are written down, or that language is paid for, the speaker's language stays as it is.
@@ -72,8 +73,8 @@ export class Room extends DurableObject {
   problem(text) { for (const ws of this.ctx.getWebSockets('host')) this.send(ws, { type: 'problem', text }); }
   async listen() {
     if (!this.want) return;
-    if ((this.get('used') || 0) >= +this.env.ROOM_MINUTES * 60) { this.problem('This room has used its full time.'); return this.end(); }
-    if (!await this.meter().add('seconds', 30, +this.env.DAILY_MINUTES * 60)) { this.want = false; return this.problem('One Mic has reached its limit for today. Please try again tomorrow.'); }
+    if ((this.get('used') || 0) >= +this.env.ROOM_MINUTES * 60) { this.problem(this.env.FULL_URL ? `Test rooms last ${this.env.ROOM_MINUTES} minutes. Use the full One Mic for a real meeting.` : 'This room has used its full time.'); return this.end(); }
+    const full = await this.spend(); if (full) { this.want = false; this.problem(full); return this.all(this.state()); }
     const q = new URLSearchParams({ model_id: 'scribe_v3_live', audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: '0.8', language_code: tag(this.from()).split('-')[0] });
     for (const k of KEYTERMS) q.append('keyterms', k);
     let ws; try { const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text/realtime?' + q, { headers: { Upgrade: 'websocket', 'xi-api-key': this.env.ELEVENLABS_API_KEY } }); ws = r.webSocket; if (!ws) console.log('speech service refused', r.status); } catch (e) { console.log('speech service', e.name); }
@@ -89,6 +90,12 @@ export class Room extends DurableObject {
     setTimeout(() => this.listen(), 400 * 2 ** this.tries);
   }
   meter() { return this.env.METER.get(this.env.METER.idFromName('all')); }
+  // Counts 30 seconds of speech, first for this person and then for everyone. Says why when a limit is reached.
+  async spend() {
+    const uid = this.get('uid'), mine = +this.env.PERSON_MINUTES;
+    if (uid && mine && !await this.meter().add('seconds-' + uid, 30, mine * 60)) return `You have used your ${mine} minutes of speaking for today. Please try again tomorrow.`;
+    return await this.meter().add('seconds', 30, +this.env.DAILY_MINUTES * 60) ? '' : 'One Mic has reached its limit for today. Please try again tomorrow.';
+  }
   audio(buf) {
     if (!this.want) return;
     if (!this.stt) { this.queue.push(buf); if (this.queue.length > 150) this.queue.shift(); return; }
@@ -103,14 +110,14 @@ export class Room extends DurableObject {
     else if (/error|exceeded|limit|throttled|unaccepted/i.test(m.message_type)) console.log('speech service says', m.message_type);
   }
   flush() { clearTimeout(this.loose); const s = this.partial || this.sen.drop(); this.sen.carry = ''; this.sen.reset(); this.live(''); this.caption(s); }
-  live(text) { if (text === this.partial) return; this.partial = text; this.all({ type: 'partial', text }); }
+  live(text) { text = clean(text, this.from()); if (text === this.partial) return; this.partial = text; this.all({ type: 'partial', text }); }
   async clock() {
     const used = (this.get('used') || 0) + 10; this.set('used', used);
-    if (used >= +this.env.ROOM_MINUTES * 60) { this.problem('This room has used its full time.'); return this.end(); }
-    if (used % 30 === 0 && !await this.meter().add('seconds', 30, +this.env.DAILY_MINUTES * 60)) { this.problem('One Mic has reached its limit for today.'); this.stop(); }
+    if (used >= +this.env.ROOM_MINUTES * 60) { this.problem(this.env.FULL_URL ? `Test rooms last ${this.env.ROOM_MINUTES} minutes. Use the full One Mic for a real meeting.` : 'This room has used its full time.'); return this.end(); }
+    if (used % 30 === 0) { const full = await this.spend(); if (full) { this.problem(full); this.stop(); } }
   }
   caption(src) {
-    src = src.trim(); if (!src) return;
+    src = clean(src.trim(), this.from()); if (!src) return;
     const id = this.sql.exec('INSERT INTO caps(src, at) VALUES(?,?) RETURNING id', src, Date.now()).one().id;
     this.all({ type: 'caption', id, src }); this.fill([{ id, src }], Object.keys(this.langs()));
   }
