@@ -1,7 +1,9 @@
-# Only the app and this page belong in the repository.
+# Only the app, its pictures and these pages belong in the repository.
 /*
 !/app/
 !/README.md
+!/LICENSE
+!/media/
 !/.gitignore
 node_modules/
 .wrangler/
