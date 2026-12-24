@@ -1,0 +1,9 @@
+# Only the app and this page belong in the repository.
+/*
+!/app/
+!/README.md
+!/.gitignore
+node_modules/
+.wrangler/
+.dev.vars
+.env*

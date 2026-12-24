@@ -1,0 +1,6 @@
+# Copy this file to .dev.vars and fill in the first two lines. Never commit .dev.vars.
+ELEVENLABS_API_KEY=
+AI_GATEWAY_KEY=
+# On your own computer only: start a room without Pi sign-in, and open a language without paying.
+SIGNIN=no
+DEV_UNLOCK=yes
