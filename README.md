@@ -26,6 +26,7 @@
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/1dOWjwWYJBI">Watch the video (2:13)</a> ·
   <a href="https://one-mic.deadletter.workers.dev/#sample">Try the sample</a> ·
   <a href="#for-judges">For judges</a> ·
   <a href="#how-it-works">How it works</a> ·
