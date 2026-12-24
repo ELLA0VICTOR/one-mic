@@ -63,7 +63,7 @@ You need Pi Browser on a phone, a Pi wallet switched to **Testnet** with some Te
 | 4 | Computer | Choose **Français** | French is locked, and the English words stay readable |
 | 5 | Phone | Tap the back arrow, join with the same code and choose **Français**. Tap **Open French · 1 test Pi** and approve it | French on **both** screens, including what you said earlier |
 
-The Mainnet app is at **https://onemic8438.pinet.com** in Pi Browser. Payments there stay switched off until Pi approves the app's wallet, and the app says so.
+The Mainnet app is at **https://onemic8438.pinet.com** in Pi Browser. **Payments there use real Pi:** opening a language costs 1 Pi, and it can't be sent back. To try it without spending anything, use the sample room or the Test Pi version.
 
 ---
 
@@ -126,7 +126,7 @@ State on 24 December 2026.
 | Pi payment | One 1 Test Pi payment made from an iPhone, then confirmed by Pi as approved, verified and completed |
 | Payment refusals | Wrong payer, wrong amount and repeated reports are refused in automated tests |
 | Translation | Every sentence arrived in our tests. In one 16-sentence run, French took about 1.1 seconds per sentence |
-| Real Pi payment | Not made yet. Waiting for the app's Mainnet wallet |
+| Real Pi payment | Switched on since 24 December 2026. No real payment has been made yet |
 | Android, noisy rooms, large audiences, talks near an hour | Not tested yet |
 | Translation quality | Not checked by native speakers. Yoruba is the one we trust least |
 
