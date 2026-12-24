@@ -66,7 +66,8 @@ function connect(path, onMsg, onState) {
 const goHome = () => { history.pushState(null, '', location.pathname); route(); };
 for (const i of ['hostBack', 'hostHome', 'listenBack', 'overHome']) $(i).onclick = goHome;
 // The server says whether Pi payments are switched on.
-const canPay = () => cfg.pay !== false || !!cfg.dev;
+const payOn = () => cfg.pay !== false || !!cfg.dev;
+$('try').onclick = () => { location.hash = 'sample'; };
 $('resume').onclick = () => { location.hash = 'speak/' + store.get('room'); };
 async function make() {
   $('make').disabled = true; $('homeMsg').textContent = '';
@@ -83,7 +84,7 @@ const SAY = [
   ['Any questions?', { fr: 'Des questions ?', ko: '질문 있으신가요?', pt: 'Alguma pergunta?', yo: 'Ṣé ẹ ní ìbéèrè?', vi: 'Có câu hỏi nào không?', es: '¿Alguna pregunta?' }]];
 // The home picture: a sentence is spoken on the black line, runs round the bend and comes out in six languages.
 function home() {
-  show('home'); const mine = store.get('room'); $('homeMsg').textContent = ''; $('resume').hidden = !(mine && store.get('host:' + mine)); $('resume').textContent = 'Go back to your room ' + mine; config.then(() => { if (!canPay()) $('homePay').textContent = 'Reading the speaker’s own words is free. Opening other languages is not switched on yet.'; });
+  show('home'); const mine = store.get('room'); $('homeMsg').textContent = ''; $('resume').hidden = !(mine && store.get('host:' + mine)); $('resume').textContent = 'Go back to your room ' + mine; config.then(() => { if (!payOn()) $('homePay').textContent = 'Reading the speaker’s own words is free. Opening other languages is not switched on yet.'; });
   const box = $('hero'), bar = box.querySelector('.bar'), bands = box.querySelector('.bands'), ids = Object.keys(SAY[0][1]); let n = 0, timers = [], beat;
   bands.replaceChildren(...ids.map(l => { const p = el('l-' + l, ''), b = document.createElement('b'); p.dataset.id = p.lang = l; b.textContent = SAY[0][1][l]; p.append(b); return p; })); bar.textContent = SAY[0][0];
   const r = cloth(box); r.set(ids.map(id => ({ id, cls: 'l-' + id, w: 1 }))); r.voice(SAY[0][0]); ids.forEach(l => r.words(l, SAY[0][1][l]));
@@ -123,7 +124,7 @@ function speaker(code, key) {
     for (const p of [...bands.children]) if (!list.some(x => x[0] === p.dataset.id)) p.remove();
     bands.querySelector('[data-id=en]').lastChild.textContent = r.en ? `${r.en} reading` : 'your own words';
     ribbon.set(list.map(([id, cls, w]) => ({ id, cls, w }))); for (const k in names) delete names[k]; for (const [id] of list) { const p = bands.querySelector(`[data-id="${id}"]`); names[id] = [LANGS[id], p.lastChild.textContent]; if (!shown[id]) ribbon.words(id, ...names[id]); }
-    $('hostOpen').textContent = open.length || m.ended ? '' : !canPay() ? 'Opening other languages is not switched on yet.' : wait.length ? `Someone is waiting for ${ENGLISH[wait[0]]}. Anyone in the room can open it for everyone.` : 'No language is open yet. Anyone in the room can open one for everyone.';
+    $('hostOpen').textContent = open.length || m.ended ? '' : !payOn() ? 'Opening other languages is not switched on yet.' : wait.length ? `Someone is waiting for ${ENGLISH[wait[0]]}. Anyone in the room can open it for everyone.` : 'No language is open yet. Anyone in the room can open one for everyone.';
   };
   const bar = t => { box.querySelector('.bar').textContent = t; ribbon.voice(t); }; bar('Your voice'); $('invite').onclick = () => { $('inviteText').textContent = $('host').classList.toggle('ask') ? 'Hide' : 'Code'; };
   const msg = (t, ok) => { $('hostMsg').textContent = t; $('hostMsg').classList.toggle('ok', !!ok); };
@@ -176,9 +177,26 @@ function speaker(code, key) {
   return () => { off(); Object.values(shown).forEach(clearTimeout); ribbon.stop(); link.off = true; link.ws?.close(); document.removeEventListener('visibilitychange', seen); };
 }
 
+// The sample room plays a written speech on this phone. Nothing is sent, and opening a language is free.
+function sample(onMsg, onState) {
+  const now = () => Date.now(), open = {}, said = [], timers = new Set(), c = { up: true, off: false }; let lang = 'en', live = true, ended = false, lines = [];
+  const at = (ms, f) => { const t = setTimeout(() => { timers.delete(t); if (!c.off) f(); }, ms); timers.add(t); };
+  const state = () => onMsg({ type: 'state', live, ended, open: { ...open }, listeners: 6, readers: {} });
+  const history = () => onMsg({ type: 'history', lang, since: 0, items: said.map(i => ({ id: i + 1, src: lines[i].src, text: open[lang] ? lines[i].text[lang] : null })) });
+  c.open = (l, who) => { open[l] = { until: now() + 36e5, who }; state(); onMsg({ type: 'opened', lang: l, who }); said.forEach((i, n) => at(500 + n * 260, () => lang === l && onMsg({ type: 'text', id: i + 1, lang: l, text: lines[i].text[l] }))); };
+  c.send = m => { if (m.type === 'lang') { lang = m.lang; history(); } };
+  const say = i => {
+    if (i === lines.length) return at(3500, () => { live = false; ended = true; state(); }); const words = lines[i].src.split(' ');
+    words.forEach((w, n) => at(n * 250, () => onMsg({ type: 'partial', text: words.slice(0, n + 1).join(' ') })));
+    at(words.length * 250 + 250, () => { said.push(i); onMsg({ type: 'partial', text: '' }); onMsg({ type: 'caption', id: i + 1, src: lines[i].src }); const l = lang; if (open[l]) at(900, () => lang === l && onMsg({ type: 'text', id: i + 1, lang: l, text: lines[i].text[l] })); });
+    if (i === 3 && !open.es) at(1200, () => open.es || c.open('es', 'Someone else')); at(words.length * 250 + 1900, () => say(i + 1));
+  };
+  import('/sample.js').then(m => { lines = m.SAMPLE; if (c.off) return; onState('up'); state(); at(1600, () => say(0)); }).catch(() => onState('gone')); c.ws = { close: () => timers.forEach(clearTimeout) }; return c;
+}
+
 /* Listener */
-function listener(code) {
-  show('listen'); const feed = $('feed'); feed.replaceChildren(); $('note').hidden = $('over').hidden = true; $('empty').hidden = false; $('intro').textContent = `Room ${code}. Captions are automatic and can be wrong.`; const edge = silk ? null : new Edge($('edge')), veil = silk?.open($('top'), { mode: 'cloth', cls: 'l-en', idle: 5, fps: 40, decay: true }); veil?.set([{ id: 'veil', cls: 'l-en', w: 1 }]);
+function listener(code, demo) {
+  show('listen'); const feed = $('feed'); feed.replaceChildren(); $('note').hidden = $('over').hidden = true; $('empty').hidden = false; $('intro').textContent = demo ? 'This is a sample. Nobody is speaking: the speech was written for it, and One Mic translated it. Tap the language name above to change it.' : `Room ${code}. Captions are automatic and can be wrong.`; $('overTitle').textContent = demo ? 'That was the sample' : 'This room has ended'; $('overText').textContent = demo ? 'Open One Mic in Pi Browser to start a room with your own voice.' : 'You can still read the text here. It is deleted 24 hours after the end.'; const edge = silk ? null : new Edge($('edge')), veil = silk?.open($('top'), { mode: 'cloth', cls: 'l-en', idle: 5, fps: 40, decay: true }); veil?.set([{ id: 'veil', cls: 'l-en', w: 1 }]);
   const saved = store.get('lang'), phone = (navigator.language || 'en').slice(0, 2); let lang = LANGS[saved] ? saved : LANGS[phone] ? phone : 'en';
   let open = {}, ended = false, last = 0, now = null, noteT; const lines = new Map();
   const have = () => { let n = last; if (isOpen()) for (const [id, l] of lines) if (!l.text) n = Math.min(n, id - 1); return n; };
@@ -189,7 +207,7 @@ function listener(code) {
   // Translated words come up one after another.
   const rise = (p, t) => { let i = 0; p.replaceChildren(...t.split(/(\s+)/).map(w => { if (!w.trim()) return w; const s = document.createElement('span'); s.className = 'w'; s.textContent = w; s.style.animationDelay = Math.min(700, i++ * 34) + 'ms'; return s; })); };
   const add = i => { let l = lines.get(i.id); if (!l) { l = { p: el('', '') }; lines.set(i.id, l); $('empty').hidden = true; now && now.isConnected ? now.before(l.p) : feed.append(l.p); } l.src = i.src; if (i.text) l.text = i.text; l.wait = isOpen() && !l.text; paint(l); last = Math.max(last, i.id); };
-  const price = () => `${cfg.price} ${cfg.test ? 'test ' : ''}Pi`, left = u => Math.max(1, Math.round((u - Date.now()) / 6e4));
+  const canPay = () => demo || payOn(), price = () => demo ? 'free here' : `${cfg.price} ${cfg.test ? 'test ' : ''}Pi`, left = u => Math.max(1, Math.round((u - Date.now()) / 6e4));
   const names = () => {
     $('langName').textContent = LANGS[lang]; $('langName').lang = lang; $('lang').setAttribute('aria-label', `Read in ${ENGLISH[lang] || 'English'}. Change language`);
     const t = $('top'), cls = isOpen() || lang === 'en' ? 'l-' + lang : 'l-en'; if (t.className !== cls) { t.className = cls; feed.className = 'feed ' + cls; veil?.dress(cls); if (edge) { edge.tint(); setTimeout(() => { edge.tint(); edge.draw(); }, 380); } }
@@ -197,21 +215,22 @@ function listener(code) {
   };
   const door = () => {
     const shut = lang !== 'en' && !open[lang] && !ended; $('lock').hidden = !shut; if (!shut) return;
-    $('lock').className = 'l-' + lang + (DARK_TEXT.includes(lang) ? ' dim' : ''); $('lockTitle').textContent = `Open ${ENGLISH[lang]} for the whole room`; $('lockText').textContent = `For now you are reading the speaker’s own words. One payment gives everyone here ${ENGLISH[lang]} for an hour. The room will see your Pi username.`; $('unlock').textContent = `Open ${ENGLISH[lang]} · ${price()}`; $('unlock').hidden = !canPay(); if (!canPay()) { $('lockTitle').textContent = `${ENGLISH[lang]} is not available yet`; $('lockText').textContent = 'Opening languages is not switched on yet. You are reading the speaker’s own words, which is free.'; }
+    $('lock').className = 'l-' + lang + (DARK_TEXT.includes(lang) ? ' dim' : ''); $('lockTitle').textContent = `Open ${ENGLISH[lang]} for the whole room`; $('lockText').textContent = `For now you are reading the speaker’s own words. One payment gives everyone here ${ENGLISH[lang]} for an hour. The room will see your Pi username.`; if (demo) $('lockText').textContent = `For now you are reading the speaker’s own words. In a real room, one payment in Pi gives everyone ${ENGLISH[lang]} for an hour. In this sample it is free.`; $('unlock').textContent = `Open ${ENGLISH[lang]} · ${price()}`; $('unlock').hidden = !canPay(); if (!canPay()) { $('lockTitle').textContent = `${ENGLISH[lang]} is not available yet`; $('lockText').textContent = 'Opening languages is not switched on yet. You are reading the speaker’s own words, which is free.'; }
   };
-  const link = connect(() => `/ws/${code}?role=listener&lang=${lang}&since=${have()}`, m => {
+  const heard = m => {
     const was = near();
-    if (m.type === 'state') { const had = isOpen(); open = m.open; ended = m.ended; $('over').hidden = !ended; names(); door(); if (had !== isOpen()) for (const l of lines.values()) { l.wait = isOpen() && !l.text; paint(l); } $('listenState').textContent = m.ended ? 'Room ended' : m.live ? 'Live' : 'Not started'; if (m.ended) $('empty').hidden = true; else $('empty').textContent = m.live ? 'You’re in. Listening now.' : 'You’re in. The words will appear here when the speaker starts.'; if (!m.live) (veil || edge).level(0); }
+    if (m.type === 'state') { const had = isOpen(); open = m.open; ended = m.ended; $('over').hidden = !ended; names(); door(); if (had !== isOpen()) for (const l of lines.values()) { l.wait = isOpen() && !l.text; paint(l); } $('listenState').textContent = m.ended ? (demo ? 'Finished' : 'Room ended') : m.live ? (demo ? 'Sample' : 'Live') : 'Not started'; if (m.ended) $('empty').hidden = true; else $('empty').textContent = m.live ? 'You’re in. Listening now.' : 'You’re in. The words will appear here when the speaker starts.'; if (!m.live) (veil || edge).level(0); }
     else if (m.type === 'history') { if (m.lang !== lang) return; if (!m.since) { feed.replaceChildren(); lines.clear(); } m.items.forEach(add); follow(true); }
     else if (m.type === 'caption') { add(m); follow(was); }
     else if (m.type === 'text' && m.lang === lang) { const l = lines.get(m.id); if (l) { l.text = m.text; l.failed = m.failed; l.wait = false; l.fresh = !m.failed; paint(l); follow(was); } }
     else if (m.type === 'partial') { if (!now) now = el('now', ''); now.textContent = m.text; now.lang = 'en'; if (m.text) { $('empty').hidden = true; (veil || edge).level(.95); feed.append(now); } else now.remove(); follow(was); }
     else if (m.type === 'opened') { flood(m.lang, m.who); $('note').className = 'l-' + m.lang; $('note').textContent = `${m.who} opened ${ENGLISH[m.lang]} for everyone`; $('note').hidden = false; clearTimeout(noteT); noteT = setTimeout(() => $('note').hidden = true, 8000); }
-  }, s => { if (s !== 'up') $('listenState').textContent = s === 'down' ? 'Reconnecting…' : 'Not available'; if (s === 'gone' && !lines.size) { $('empty').textContent = 'This room is not available. Check the code with the speaker.'; } });
+  }, changed = s => { if (s !== 'up') $('listenState').textContent = s === 'down' ? 'Reconnecting…' : 'Not available'; if (s === 'gone' && !lines.size) { $('empty').textContent = 'This room is not available. Check the code with the speaker.'; } };
+  const link = demo ? sample(heard, changed) : connect(() => `/ws/${code}?role=listener&lang=${lang}&since=${have()}`, heard, changed); if (demo && lang !== 'en') link.send({ type: 'lang', lang });
   function pick(l) { if (l === lang) return; lang = l; store.set('lang', lang); last = 0; feed.replaceChildren(); lines.clear(); now = null; $('lockMsg').textContent = ''; names(); door(); link.send({ type: 'lang', lang }); }
   $('lang').onclick = () => { names(); $('sheet').showModal(); $('langs').querySelector('[aria-current]')?.focus({ preventScroll: true }); }; $('shut').onclick = () => $('sheet').close(); $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').close(); };
   let size = +store.get('size') || 0; const sized = () => { feed.parentNode.classList.remove('s1', 's2'); if (size) feed.parentNode.classList.add('s' + size); }; sized(); $('bigger').onclick = () => { const was = near(); size = (size + 1) % 3; store.set('size', size); sized(); follow(was); };
-  $('unlock').onclick = async () => { $('unlock').disabled = true; const say = t => { $('lockMsg').textContent = t; }; say(''); try { await unlock(code, lang, say); say(''); } catch (e) { $('lockMsg').textContent = e.message; } $('unlock').disabled = false; };
+  $('unlock').onclick = async () => { $('unlock').disabled = true; const say = t => { $('lockMsg').textContent = t; }; say(''); try { if (demo) link.open(lang, 'You'); else await unlock(code, lang, say); say(''); } catch (e) { $('lockMsg').textContent = e.message; } $('unlock').disabled = false; };
   $('latest').onclick = () => window.scrollTo(0, document.body.scrollHeight);
   const scrolled = () => { if (near()) $('latest').hidden = true; }; window.addEventListener('scroll', scrolled, { passive: true }); names(); door(); config.then(() => { names(); door(); });
   return () => { (veil || edge).stop(); if ($('sheet').open) $('sheet').close(); link.off = true; link.ws?.close(); window.removeEventListener('scroll', scrolled); };
@@ -221,7 +240,7 @@ let leave = null;
 function route() {
   leave?.(); leave = null; const h = location.hash.slice(1), s = h.match(/^speak\/([a-z0-9]{6})$/);
   if (s) { const key = store.get('host:' + s[1]); if (key) return leave = speaker(s[1], key); location.hash = s[1]; return; }
-  if (/^[a-z0-9]{6}$/.test(h)) return leave = listener(h); leave = home();
+  if (h === 'sample') return leave = listener('', true); if (/^[a-z0-9]{6}$/.test(h)) return leave = listener(h); leave = home();
 }
 const invited = new URLSearchParams(location.search).get('room'); if (/^[a-z0-9]{6}$/.test(invited || '') && !location.hash) history.replaceState(null, '', location.pathname + '#' + invited);
 addEventListener('hashchange', route); route();

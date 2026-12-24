@@ -41,8 +41,12 @@ html:not(.silk) .bar span{animation:word .28s backwards}.bands b{font-weight:inh
 
 /* The way home */
 .back{width:46px;min-height:46px;padding:0;flex:none}#top .back{width:36px;margin-left:-8px}#host.live .back{display:none}
-#host.over .share,#host.over .dock,#host.over #hint,#host.over .act>.small{display:none!important}#resume{width:auto}
+#host.over .share,#host.over .dock,#host.over #hint,#host.over .act>.small{display:none!important}#resume,#try{width:auto}
 .screen>#over{padding:24px 16px 16px;margin:auto -6px 0;display:grid;gap:10px}#over>:not(button){margin-inline:8px}#over h2{font-size:clamp(25px,6.6vw,36px);line-height:1.05}#over button{margin-top:6px}
+
+/* Privacy and terms */
+a{color:inherit;text-underline-offset:.2em}a.back{display:inline-flex;align-items:center;justify-content:center;border-radius:99px}.small a{display:inline-block;padding:8px 0}
+.page article{max-width:40em;padding:3vh 0 6vh}.page h1{margin-bottom:14px}.page h2{font-size:23px;line-height:1.15;margin:1.5em 0 .5em}.page p+p,.page ul+p{margin-top:.8em}.page ul{margin:.5em 0 0;padding-left:1.15em;display:grid;gap:.45em}.page .lead{margin-top:18px;line-height:1.25}
 
 /* Home */
 .say{display:grid;gap:12px;padding:2.4vh 0 0}h1{font-size:clamp(42px,12.4vw,64px);line-height:.93;font-weight:580;letter-spacing:-.045em;text-wrap:balance}.say p{max-width:34em;text-wrap:pretty;color:var(--soft)}

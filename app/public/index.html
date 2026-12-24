@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#fbfcfb" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1d2023" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/font/geom.woff2" as="font" type="font/woff2" crossorigin>
 <script src="https://sdk.minepi.com/pi-sdk.js" defer></script>
-<link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg" type="image/svg+xml"></head><body>
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.png" type="image/png"><link rel="apple-touch-icon" href="/icon.png"></head><body>
 <canvas id="stage" aria-hidden="true"></canvas>
 
 <main id="home" class="screen">
@@ -13,10 +13,12 @@
   <div class="ribbon" id="hero" aria-hidden="true"><canvas></canvas><p class="bar"></p><div class="bands"></div></div>
   <div class="act card">
     <button id="make" class="big"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" class="fill"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Start a room</span></button>
+    <button id="try" class="soft">Try a sample, no sign-in</button>
     <button id="resume" class="soft" hidden></button>
     <form id="join"><label for="code">Join with a room code</label><div class="row"><input id="code" name="code" maxlength="6" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="abc234"><button aria-label="Join"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6"/></svg></button></div></form>
     <p id="homeMsg" class="msg" role="status"></p>
     <p id="homePay" class="small">Reading the speaker’s own words is free. One payment in Pi opens a language for the whole room for an hour.</p>
+    <p class="small"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
   </div>
 </main>
 
@@ -40,7 +42,7 @@
   <section id="feed" class="feed" aria-live="polite" aria-label="Captions"></section>
   <button id="latest" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg><span>Back to live</span></button>
   <p id="note" hidden role="status"></p>
-  <section id="over" class="card" hidden><h2>This room has ended</h2><p class="small">You can still read the text here. It is deleted 24 hours after the end.</p><button id="overHome" class="big">Back to home</button></section>
+  <section id="over" class="card" hidden><h2 id="overTitle"></h2><p id="overText" class="small"></p><button id="overHome" class="big">Back to home</button></section>
   <section id="lock" hidden><h2 id="lockTitle"></h2><p id="lockText"></p><button id="unlock"></button><p id="lockMsg" role="status"></p></section>
 </main>
 
